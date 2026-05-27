@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.agents.services.agent.GeminiService;
 import org.eclipse.agents.services.agent.IAgentService;
+import org.eclipse.agents.services.agent.KiroService;
 import org.eclipse.agents.services.protocol.AcpSchema.AgentNotification;
 import org.eclipse.agents.services.protocol.AcpSchema.AgentRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.AgentResponse;
@@ -69,8 +70,8 @@ public class AgentController {
 	IAgentService[] agentServices;
 	private AgentController() {
 		agentServices = new IAgentService[] { 
-			new GeminiService()
-//			new GooseService()
+			new GeminiService(),
+			new KiroService()
 		};
 		agentListeners = new ListenerList<IAgentServiceListener>();
 		sesionListeners = new  ListenerList<ISessionListener>();
@@ -94,6 +95,10 @@ public class AgentController {
 	
 	public static int getSessionCount() {
 		return sessions.size();
+	}
+
+	public static String[] getSessionIds() {
+		return sessions.keySet().toArray(new String[0]);
 	}
 	
 	public void addSessionListener(ISessionListener listener) {

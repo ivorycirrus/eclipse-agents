@@ -13,52 +13,94 @@
  *******************************************************************************/
 package org.eclipse.agents.chat.toolbar;
 
-import java.util.ArrayList;
-import java.util.List;
-
+import org.eclipse.agents.Activator;
+import org.eclipse.agents.Tracer;
 import org.eclipse.agents.chat.ChatView;
-import org.eclipse.agents.chat.controller.AgentController;
-import org.eclipse.agents.services.agent.IAgentService;
+import org.eclipse.agents.services.protocol.AcpSchema.SessionMode;
+import org.eclipse.agents.services.protocol.AcpSchema.SessionModeState;
+import org.eclipse.agents.services.protocol.AcpSchema.SetSessionModeRequest;
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.MenuManager;
 
 public class ToolbarModeSelector extends AbstractDynamicToolbarDropdown {
 
-	List<ModelAction> actions;
-	
+	private SessionModeState modeState;
+	private String currentModeId;
+
 	public ToolbarModeSelector(ChatView view) {
 		super("Mode", "Select a mode", view);
-		
-		actions = new ArrayList<ModelAction>();
-		for (IAgentService agent: AgentController.instance().getAgents()) {
-			actions.add(new ModelAction(agent));
-		}
 		setEnabled(false);
+	}
+
+	public void setModeState(SessionModeState modeState) {
+		this.modeState = modeState;
+		if (modeState != null && modeState.currentModeId() != null) {
+			this.currentModeId = modeState.currentModeId();
+			for (SessionMode mode : modeState.availableModes()) {
+				if (mode.id().equals(currentModeId)) {
+					updateText(mode.name());
+					break;
+				}
+			}
+			setEnabled(true);
+		} else {
+			setEnabled(false);
+		}
+	}
+
+	public void updateCurrentMode(String modeId) {
+		this.currentModeId = modeId;
+		if (modeState != null && modeState.availableModes() != null) {
+			for (SessionMode mode : modeState.availableModes()) {
+				if (mode.id().equals(modeId)) {
+					updateText(mode.name());
+					break;
+				}
+			}
+		}
 	}
 
 	@Override
 	protected void fillMenu(MenuManager menuManager) {
-//		for (SelectAgentAction action: actions) {
-//			menuManager.add(action);
-//			action.setChecked(action.getAgent() ==  AgentController.instance().getAgentService());
-//		}
+		if (modeState == null || modeState.availableModes() == null) {
+			return;
+		}
+		for (SessionMode mode : modeState.availableModes()) {
+			Action action = new Action(mode.name(), Action.AS_RADIO_BUTTON) {
+				@Override
+				public void run() {
+					selectMode(mode);
+				}
+			};
+			action.setChecked(mode.id().equals(currentModeId));
+			menuManager.add(action);
+		}
 	}
 
-	class ModelAction extends Action {
-		IAgentService agent;
-		
-		public ModelAction(IAgentService agent) {
-			super(agent.getName());
-			this.agent = agent;
+	private void selectMode(SessionMode mode) {
+		if (mode.id().equals(currentModeId)) {
+			return;
 		}
+		currentModeId = mode.id();
+		updateText(mode.name());
 
-		@Override
-		public void run() {
-			ToolbarModeSelector.this.updateText(agent.getName());
-		}
-		
-		public IAgentService getAgent() {
-			return agent;
+		ChatView view = getView();
+		if (view.getActiveAgent() != null && view.getActiveSessionId() != null) {
+			String sessionId = view.getActiveSessionId();
+			view.showSystemMessage("⏳ Switching to agent: **" + mode.name() + "**...");
+
+			SetSessionModeRequest request = new SetSessionModeRequest(
+					null, mode.id(), sessionId);
+			view.getActiveAgent().getAgent().set_mode(request).whenComplete((result, ex) -> {
+				Activator.getDisplay().asyncExec(() -> {
+					if (ex != null) {
+						Tracer.trace().trace(Tracer.ACP, "set_mode error", ex);
+						view.showSystemMessage("❌ Failed to switch agent: " + ex.getMessage());
+					} else {
+						view.showSystemMessage("✅ Now using agent: **" + mode.name() + "**");
+					}
+				});
+			});
 		}
 	}
 }

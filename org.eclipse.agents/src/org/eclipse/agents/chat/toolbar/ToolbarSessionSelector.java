@@ -20,19 +20,15 @@ import org.eclipse.jface.action.MenuManager;
 public class ToolbarSessionSelector extends AbstractDynamicToolbarDropdown {
 
 	NewSessionAction newSessionAction;
-	
+
 	public ToolbarSessionSelector(ChatView view) {
-		super("Session", "Load or create a session", view);
+		super("Session", "Create a new session", view);
 		newSessionAction = new NewSessionAction(view);
 		setEnabled(false);
 	}
 
 	@Override
 	protected void fillMenu(MenuManager menuManager) {
-		
-//		List<Action> actions = new ArrayList<Action>();
-		//TODO add load session actions, if supported
-		
 		menuManager.add(newSessionAction);
 	}
 }

@@ -225,6 +225,15 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 			inputText.setText("");
 			inputText.clearSelection();
 			
+			// Handle slash commands
+			if (prompt.startsWith("/") && activeSessionId != null) {
+				String[] parts = prompt.split("\\s+", 2);
+				String command = parts[0];
+				String input = parts.length > 1 ? parts[1] : null;
+				AgentController.getSession(activeSessionId).executeSlashCommand(command, input);
+				return;
+			}
+			
 			List<ContentBlock> content = new ArrayList<ContentBlock>();
 			content.addAll(contexts.getContextBlocks());
 			content.add(new TextBlock(null, null, prompt, "text"));
@@ -242,6 +251,11 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 					public void done(IJobChangeEvent event) {
 						super.done(event);
 						if (event.getResult().isOK()) {
+							activeSessionId = job.getSessionId();
+							Activator.getDisplay().asyncExec(() -> {
+								modelSelector.setModelState(job.getModels());
+								modeSelector.setModeState(job.getModes());
+							});
 							AgentController.getSession(job.getSessionId()).prompt(content.toArray(ContentBlock[]::new));
 						}
 					}
@@ -326,7 +340,7 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 	
 	public void setActiveSessionId(String sessionId) {
 		if (activeSessionId == null || !sessionId.equals(activeSessionId)) {
-//			TODO: stopPromptTurn();
+			stopPromptTurn();
 			browser.clearContent();
 		}
 
@@ -343,6 +357,19 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 		return activeAgent;
 	}
 
+	public ToolbarModelSelector getModelSelector() {
+		return modelSelector;
+	}
+
+	public ToolbarModeSelector getModeSelector() {
+		return modeSelector;
+	}
+
+	public void showSystemMessage(String message) {
+		browser.acceptSessionAgentMessageChunk(
+				new TextBlock(null, null, message + "\n\n", "text"));
+	}
+
 	@Override
 	public void agentStopped(IAgentService service) {
 		if (getActiveAgent() == service) {
@@ -356,6 +383,10 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 		if (activeAgent == service) {
 			this.activeSessionId = null;
 			updateEnablement();
+			Activator.getDisplay().asyncExec(() -> {
+				browser.clearContent();
+				showSystemMessage("⏳ Initializing **" + service.getName() + "**...");
+			});
 		}
 	}
 
@@ -363,6 +394,9 @@ public class ChatView extends ViewPart implements IAgentServiceListener, Travers
 	public void agentStarted(IAgentService service) {
 		if (activeAgent == service) {
 			this.activeSessionId = null;
+			Activator.getDisplay().asyncExec(() -> {
+				showSystemMessage("✅ **" + service.getName() + "** is ready. Start chatting!");
+			});
 			new NewSessionAction(this).run();
 			updateEnablement();
 		}

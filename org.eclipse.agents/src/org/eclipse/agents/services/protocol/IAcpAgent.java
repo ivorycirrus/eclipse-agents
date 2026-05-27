@@ -18,6 +18,8 @@ import java.util.concurrent.CompletableFuture;
 import org.eclipse.agents.services.protocol.AcpSchema.AuthenticateRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.AuthenticateResponse;
 import org.eclipse.agents.services.protocol.AcpSchema.CancelNotification;
+import org.eclipse.agents.services.protocol.AcpSchema.CommandExecuteRequest;
+import org.eclipse.agents.services.protocol.AcpSchema.CommandExecuteResponse;
 import org.eclipse.agents.services.protocol.AcpSchema.InitializeRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.InitializeResponse;
 import org.eclipse.agents.services.protocol.AcpSchema.LoadSessionRequest;
@@ -28,6 +30,8 @@ import org.eclipse.agents.services.protocol.AcpSchema.PromptRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.PromptResponse;
 import org.eclipse.agents.services.protocol.AcpSchema.SetSessionModeRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.SetSessionModeResponse;
+import org.eclipse.agents.services.protocol.AcpSchema.SetSessionModelRequest;
+import org.eclipse.agents.services.protocol.AcpSchema.SetSessionModelResponse;
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 
@@ -48,11 +52,17 @@ public interface IAcpAgent {
 	@JsonRequest(value = "session/set_mode")
 	CompletableFuture<SetSessionModeResponse> set_mode(SetSessionModeRequest request);
 	
+	@JsonRequest(value = "session/set_model")
+	CompletableFuture<SetSessionModelResponse> set_model(SetSessionModelRequest request);
+	
 	@JsonRequest(value = "session/prompt")
 	CompletableFuture<PromptResponse> prompt(PromptRequest request);
 	
 	@JsonNotification(value = "session/cancel")
 	void cancel(CancelNotification request);
+	
+	@JsonRequest(value = "_kiro.dev/commands/execute")
+	CompletableFuture<CommandExecuteResponse> executeCommand(CommandExecuteRequest request);
 	
 }
 

@@ -13,9 +13,18 @@
  *******************************************************************************/
 package org.eclipse.agents.services.protocol;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.agents.Activator;
+import org.eclipse.agents.Tracer;
 import org.eclipse.agents.chat.controller.AgentController;
 import org.eclipse.agents.chat.controller.workspace.WorkspaceController;
 import org.eclipse.agents.services.agent.IAgentService;
@@ -41,7 +50,21 @@ import org.eclipse.ui.texteditor.ITextEditor;
 public class AcpClient implements IAcpClient {
 
 	IAgentService service;
-	
+	private Map<String, TerminalSession> terminals = new ConcurrentHashMap<>();
+
+	private static class TerminalSession {
+		Process process;
+		StringBuilder output = new StringBuilder();
+		int outputByteLimit;
+		boolean truncated = false;
+		CompletableFuture<Integer> exitFuture = new CompletableFuture<>();
+
+		TerminalSession(Process process, int outputByteLimit) {
+			this.process = process;
+			this.outputByteLimit = outputByteLimit;
+		}
+	}
+
 	public AcpClient(IAgentService service) {
 		this.service = service;
 	}
@@ -125,31 +148,154 @@ public class AcpClient implements IAcpClient {
 	@Override
 	public CompletableFuture<CreateTerminalResponse> terminalCreate(CreateTerminalRequest request) {
 		AgentController.instance().agentRequests(request);
-		return null;
+
+		CompletableFuture<CreateTerminalResponse> result = new CompletableFuture<>();
+		String terminalId = UUID.randomUUID().toString();
+
+		new Thread("Terminal-" + terminalId) {
+			@Override
+			public void run() {
+				try {
+					List<String> cmd = new ArrayList<>();
+					cmd.add(request.command());
+					if (request.args() != null) {
+						for (String arg : request.args()) {
+							cmd.add(arg);
+						}
+					}
+
+					ProcessBuilder pb = new ProcessBuilder(cmd);
+					if (request.cwd() != null) {
+						pb.directory(new java.io.File(request.cwd()));
+					}
+					if (request.env() != null) {
+						pb.environment().put(request.env().name(), request.env().value());
+					}
+					pb.redirectErrorStream(true);
+
+					Process process = pb.start();
+					int limit = request.outputByteLimit() != null ? request.outputByteLimit() : 1024 * 1024;
+					TerminalSession session = new TerminalSession(process, limit);
+					terminals.put(terminalId, session);
+
+					result.complete(new CreateTerminalResponse(null, terminalId));
+
+					// Read output in background
+					BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+					String line;
+					while ((line = reader.readLine()) != null) {
+						synchronized (session.output) {
+							if (session.output.length() < session.outputByteLimit) {
+								session.output.append(line).append("\n");
+							} else {
+								session.truncated = true;
+							}
+						}
+					}
+
+					int exitCode = process.waitFor();
+					session.exitFuture.complete(exitCode);
+
+				} catch (IOException | InterruptedException e) {
+					Tracer.trace().trace(Tracer.ACP, "Terminal error", e);
+					if (!result.isDone()) {
+						result.completeExceptionally(e);
+					}
+				}
+			}
+		}.start();
+
+		return result;
 	}
 
 	@Override
 	public CompletableFuture<TerminalOutputResponse> terminalOutput(TerminalOutputRequest request) {
 		AgentController.instance().agentRequests(request);
-		return null;
+
+		CompletableFuture<TerminalOutputResponse> result = new CompletableFuture<>();
+		TerminalSession session = terminals.get(request.terminalId());
+
+		if (session == null) {
+			result.complete(new TerminalOutputResponse(null, null, "", false));
+			return result;
+		}
+
+		new Thread("TerminalOutput-" + request.terminalId()) {
+			@Override
+			public void run() {
+				// Wait briefly for output to accumulate
+				try { Thread.sleep(100); } catch (InterruptedException e) { }
+
+				String output;
+				boolean truncated;
+				Integer exitCode = null;
+				String signal = null;
+
+				synchronized (session.output) {
+					output = session.output.toString();
+					session.output.setLength(0);
+					truncated = session.truncated;
+					session.truncated = false;
+				}
+
+				if (session.exitFuture.isDone()) {
+					try {
+						exitCode = session.exitFuture.get();
+					} catch (Exception e) { }
+				}
+
+				AcpSchema.TerminalExitStatus exitStatus = null;
+				if (exitCode != null) {
+					exitStatus = new AcpSchema.TerminalExitStatus(null, exitCode, signal);
+				}
+
+				result.complete(new TerminalOutputResponse(null, exitStatus, output, truncated));
+			}
+		}.start();
+
+		return result;
 	}
 
 	@Override
 	public CompletableFuture<ReleaseTerminalResponse> terminalRelease(WaitForTerminalExitRequest request) {
 		AgentController.instance().agentRequests(request);
-		return null;
+
+		TerminalSession session = terminals.remove(request.terminalId());
+		if (session != null && session.process.isAlive()) {
+			session.process.destroy();
+		}
+		return CompletableFuture.completedFuture(new ReleaseTerminalResponse(null));
 	}
 
 	@Override
 	public CompletableFuture<WaitForTerminalExitResponse> terminalWaitForExit(CreateTerminalRequest request) {
 		AgentController.instance().agentRequests(request);
-		return null;
+
+		CompletableFuture<WaitForTerminalExitResponse> result = new CompletableFuture<>();
+		TerminalSession session = terminals.get(request.sessionId());
+
+		if (session == null) {
+			result.complete(new WaitForTerminalExitResponse(null, null, null));
+			return result;
+		}
+
+		session.exitFuture.thenAccept(exitCode -> {
+			result.complete(new WaitForTerminalExitResponse(null, exitCode, null));
+		});
+
+		return result;
 	}
 
 	@Override
 	public CompletableFuture<KillTerminalCommandResponse> terminalKill(KillTerminalCommandRequest request) {
 		AgentController.instance().agentRequests(request);
-		return null;
+
+		TerminalSession session = terminals.get(request.terminalId());
+		if (session != null && session.process.isAlive()) {
+			session.process.destroyForcibly();
+			session.exitFuture.complete(-1);
+		}
+		return CompletableFuture.completedFuture(new KillTerminalCommandResponse(null));
 	}
 
 	@Override

@@ -1,5 +1,6 @@
 package org.eclipse.agents.chat.actions;
 
+import org.eclipse.agents.Activator;
 import org.eclipse.agents.Tracer;
 import org.eclipse.agents.chat.ChatView;
 import org.eclipse.agents.chat.controller.StartSessionJob;
@@ -35,7 +36,11 @@ public class NewSessionAction extends Action {
 					@Override
 					public void done(IJobChangeEvent event) {
 						if (event.getJob().getResult().isOK()) {
-							view.setActiveSessionId(fJob.getSessionId());
+							Activator.getDisplay().asyncExec(() -> {
+								view.setActiveSessionId(fJob.getSessionId());
+								view.getModelSelector().setModelState(fJob.getModels());
+								view.getModeSelector().setModeState(fJob.getModes());
+							});
 						} else {
 							Tracer.trace().trace(Tracer.CHAT, "StartSessionJob failed", fJob.getResult().getException());
 						}

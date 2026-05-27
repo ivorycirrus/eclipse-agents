@@ -21,6 +21,8 @@ import org.eclipse.agents.preferences.IPreferenceConstants;
 import org.eclipse.agents.services.agent.IAgentService;
 import org.eclipse.agents.services.protocol.AcpSchema.HttpHeader;
 import org.eclipse.agents.services.protocol.AcpSchema.InitializeResponse;
+import org.eclipse.agents.services.protocol.AcpSchema.LoadSessionRequest;
+import org.eclipse.agents.services.protocol.AcpSchema.LoadSessionResponse;
 import org.eclipse.agents.services.protocol.AcpSchema.McpServer;
 import org.eclipse.agents.services.protocol.AcpSchema.NewSessionRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.NewSessionResponse;
@@ -66,14 +68,7 @@ public class StartSessionJob extends Job {
 					initializeResponse.agentCapabilities().mcpCapabilities() != null &&
 							initializeResponse.agentCapabilities().mcpCapabilities().sse();
 			
-			boolean supportsLoadSession = initializeResponse.agentCapabilities() != null &&
-					initializeResponse.agentCapabilities().loadSession();
-			
-			if (oldSessionId != null && supportsLoadSession) {
-
-			} else {
-
-				this.mcpServers = new McpServer[0];
+			this.mcpServers = new McpServer[0];
 				
 				if (supportsSseMcp) {
 					Tracer.trace().trace(Tracer.ACP, service.getName() + " supports SSE MCP");
@@ -129,7 +124,6 @@ public class StartSessionJob extends Job {
 				} else {
 					Tracer.trace().trace(Tracer.CHAT, "prompt: found a pre-existing matching session id");
 				}
-			}
 		} catch (InterruptedException e) {
 			return new Status(IStatus.ERROR, Activator.PLUGIN_ID, e.getLocalizedMessage(), e);
 		} catch (ExecutionException e) {

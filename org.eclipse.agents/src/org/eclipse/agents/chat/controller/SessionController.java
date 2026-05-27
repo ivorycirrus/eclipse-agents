@@ -25,6 +25,7 @@ import org.eclipse.agents.chat.controller.workspace.WorkspaceChange;
 import org.eclipse.agents.chat.controller.workspace.WorkspaceController;
 import org.eclipse.agents.services.agent.IAgentService;
 import org.eclipse.agents.services.protocol.AcpSchema.CancelNotification;
+import org.eclipse.agents.services.protocol.AcpSchema.CommandExecuteRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.ContentBlock;
 import org.eclipse.agents.services.protocol.AcpSchema.CreateTerminalRequest;
 import org.eclipse.agents.services.protocol.AcpSchema.CreateTerminalResponse;
@@ -137,7 +138,10 @@ public class SessionController implements ISessionListener, IWorkspaceChangeList
 	        	Tracer.trace().trace(Tracer.CHAT, "prompt error", ex); //$NON-NLS-1$
 	            ex.printStackTrace();
 	            
-	            // Gemini CLI: cancel before first thought throws JSONRPC error
+	            // Show actual error message to user, then signal refusal
+	            String errorMsg = "\nError: " + ex.getMessage();
+	            AgentController.instance().agentNotifies(new SessionNotification(null, sessionId,
+	            		new SessionAgentMessageChunk(new TextBlock(null, null, errorMsg, "text"), "agent_message_chunk")));
 	            AgentController.instance().agentResponds(new PromptResponse(null, StopReason.refusal));
 	        } else {
 	        	AgentController.instance().agentResponds(result);
@@ -145,6 +149,15 @@ public class SessionController implements ISessionListener, IWorkspaceChangeList
 	    });
 	}
 	
+	public void executeSlashCommand(String command, String input) {
+		CommandExecuteRequest request = new CommandExecuteRequest(sessionId, command, input);
+		agent.getAgent().executeCommand(request).whenComplete((result, ex) -> {
+			if (ex != null) {
+				Tracer.trace().trace(Tracer.CHAT, "command execute error", ex);
+			}
+		});
+	}
+
 	public void stopPromptTurn(String sessionId) {
 		CancelNotification notification = new CancelNotification(null, sessionId);
 		AgentController.instance().clientNotifies(notification);

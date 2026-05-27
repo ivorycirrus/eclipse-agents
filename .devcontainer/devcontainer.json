@@ -1,0 +1,33 @@
+{
+	"name": "eclipse-agents (Java 21 + Maven)",
+	"image": "mcr.microsoft.com/devcontainers/java:21-bookworm",
+
+	"features": {
+		"ghcr.io/devcontainers/features/java:1": {
+			"version": "none",
+			"installMaven": "true",
+			"mavenVersion": "latest"
+		}
+	},
+
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"vscjava.vscode-java-pack"
+			],
+			"settings": {
+				"java.configuration.updateBuildConfiguration": "disabled",
+				"java.autobuild.enabled": false
+			}
+		}
+	},
+
+	"postCreateCommand": "java -version && mvn -v && git --version",
+
+	"mounts": [
+		"source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind,consistency=cached",
+		"source=${localEnv:HOME}/.aws,target=/home/vscode/.aws,type=bind,consistency=cached"
+	],
+
+	"remoteUser": "vscode"
+}

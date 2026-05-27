@@ -832,7 +832,7 @@ public class AcpSchema {
 			@JsonProperty("_meta")
 			Map<String, Object> meta,
 			@JsonProperty(required = true)
-			SessionMode modeId,
+			String modeId,
 			@JsonProperty(required = true)
 			String sessionId) implements ClientRequest {}
 
@@ -849,7 +849,7 @@ public class AcpSchema {
 			@JsonProperty("_meta")
 			Map<String, Object> meta,
 			@JsonProperty(required = true)
-			SessionMode modelId,
+			String modelId,
 			@JsonProperty(required = true)
 			String sessionId) implements ClientRequest {}
 
@@ -1065,5 +1065,21 @@ public class AcpSchema {
 	public record ExtNotification() implements AgentNotification, ClientNotification{};
 	public record ExtMethodRequest() implements AgentRequest, ClientRequest {};
 	public record ExtMethodResponse() implements AgentResponse, ClientResponse{};
+
+	@JsonInclude(JsonInclude.Include.NON_ABSENT)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public record CommandExecuteRequest(
+			@JsonProperty(required = true)
+			String sessionId,
+			@JsonProperty(required = true)
+			String command,
+			@JsonProperty
+			String input) {}
+
+	@JsonInclude(JsonInclude.Include.NON_ABSENT)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public record CommandExecuteResponse(
+			@JsonProperty("_meta")
+			Map<String, Object> meta) {}
 
 }
